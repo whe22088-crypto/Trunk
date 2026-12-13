@@ -1,3 +1,4 @@
+const mainHeight = 252
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('')
 
 export function search(notes, query) {
@@ -18,6 +19,7 @@ export class Desk {
       if (ids.has(n.id) || n.type !== 'text' || !n.trunk || ![n.x,n.y,n.width,n.height].every(Number.isInteger))
         throw Error('无法识别画布节点')
       ids.add(n.id)
+      if (n.trunk.kind==='main') n.height=Math.max(mainHeight,n.height)
       if (n.trunk.status === 'running') n.trunk.status = '上次运行中断，请重试'
     }
     for (const e of data.edges) {
@@ -36,6 +38,12 @@ export class Desk {
     return n.trunk.kind==='main' || !!this.mains.find(m => m.id===n.trunk.root)
   }
   label(t) { return t.topic ? this.prefs.aliases[t.topic] || t.topic : t.title }
+  capture(text) {
+    const title=text.trim()
+    if (!title) return
+    this.prefs.folded=false
+    return this.add({kind:'spike',title})
+  }
   serialize() {
     for (const n of this.nodes) {
       const t=n.trunk
@@ -51,7 +59,7 @@ export class Desk {
       n.y < o.y+o.height+30 && n.y+n.height+30 > o.y)) n.y+=48
   }
   add(t,x=44,y=54,source=null) {
-    const [width,height] = {main:[284,224],ai:[216,166],result:[288,240],spike:[284,130]}[t.kind]
+    const [width,height] = {main:[284,mainHeight],ai:[216,166],result:[288,240],spike:[284,130]}[t.kind]
     const n={id:uid(),type:'text',x:0,y:0,width,height,text:t.title,trunk:t}
     if (source) {
       if (t.kind!=='main') t.root=source.trunk.kind==='main'?source.id:source.trunk.root
@@ -63,7 +71,7 @@ export class Desk {
   }
   merge(n,x,y) {
     n.trunk.kind='main'
-    n.height=224
+    n.height=mainHeight
     delete n.trunk.closed
     this.place(n,x,y)
   }

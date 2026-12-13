@@ -1,0 +1,60 @@
+---
+layout: null
+---
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Trunk 是 Apple 芯片 Mac 上的非线性 AI 思考工作台。从 Obsidian 手记中挑选线索，在画布上推进下一步。">
+<title>Trunk · macOS 思考工作台</title>
+<link rel="icon" href="assets/AppIcon-1024.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#172e43;background:#f4f7fa;font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+nav,main,footer{width:min(100% - 44px,980px);margin:auto}
+nav,nav a,footer,.download{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{height:84px;border-bottom:1px solid #dbe5ee}
+nav a:first-child{font-size:21px;letter-spacing:-.6px;font-weight:700;color:#172e43}
+a{color:#106489;text-decoration:none}a:hover{text-decoration:underline}
+.hero{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;padding:clamp(60px,10vh,125px) 0;gap:36px}
+.icon{display:grid;place-items:center;aspect-ratio:1;background:radial-gradient(circle,#c4d6e4 1px,transparent 1.25px) center/20px 20px}
+.icon img{width:78%;filter:drop-shadow(0 16px 17px #3060851b)}
+h1{font-size:clamp(36px,5.1vw,60px);line-height:1.16;letter-spacing:-.04em;margin:18px 0 22px}
+h1 span{color:#1176a6}
+p{margin:0;color:#496377;max-width:28em}
+small,nav,footer{font-size:13px;color:#4d697e}
+small{display:block;letter-spacing:.04em}
+.download{display:inline-flex;margin:32px 0 12px;border-radius:14px;padding:13px 23px;background:#38bdf8;color:#0d2d41;font-weight:650;box-shadow:0 6px 18px #267fa622}
+.download:hover{background:#7dd3fc;text-decoration:none}
+.download svg{width:19px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+section{padding:24px 28px;background:#fff;border:1px solid #dce6ef;border-radius:18px}
+h2{font-size:17px;margin:0 0 7px}
+section p{max-width:none;font-size:14px}
+section a{text-decoration:underline;text-underline-offset:3px}
+footer{padding:26px 0;flex-wrap:wrap}
+@media(max-width:720px){nav{height:66px}.hero{grid-template-columns:1fr;padding:30px 0;gap:16px}.icon{grid-row:1;width:150px}h1{font-size:38px}.download{margin-top:22px}section{padding:20px}}
+</style>
+</head>
+<body>
+<nav><a href="./"><img src="assets/logo-mark.svg" width="32" height="32" alt="">Trunk</a>
+<a href="{{ site.github.repository_url }}">GitHub ↗</a></nav>
+<main>
+<div class="hero">
+<div><small>MACOS　 /　 AI 思考工作台</small>
+<h1>从一篇手记，<br><span>走到下一步。</span></h1>
+<p>把想继续的手记拖上画布，拉一条线，让 AI 展开几条思路。临时的灵感放进枝叶角，离开前写一句暂停签。</p>
+<a class="download" href="{{ site.github.repository_url }}/releases/latest/download/Trunk-arm64.dmg">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>下载 Trunk for Mac</a>
+<small>Apple 芯片 · macOS 13+　 <a href="{{ site.github.repository_url }}/releases/latest/download/Trunk-arm64.dmg.sha256">SHA256</a></small>
+</div>
+<div class="icon"><img src="assets/AppIcon-1024.png" alt="Trunk 冰蓝玻璃图标" width="1024" height="1024" style="height:auto"></div>
+</div>
+<section>
+<h2>第一次打开</h2>
+<p>打开 DMG，将 Trunk 拖入“应用程序”。当前版本仅作本地签名，未经 Apple Developer ID 签名或公证。请先确认下载来源并核对 SHA256，然后在访达中右键点按 Trunk，选择“打开”。如果系统仍提示无法验证开发者，请在尝试打开后前往“系统设置 → 隐私与安全性”，确认可信后点按“仍要打开”。<a href="https://support.apple.com/zh-cn/102445">查看 Apple 说明</a></p>
+</section>
+</main>
+<footer><span>只读访问 Obsidian · 本地保存 JSON Canvas</span><a href="{{ site.github.repository_url }}/releases/latest">版本记录 ↗</a></footer>
+</body>
+</html>

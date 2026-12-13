@@ -11,8 +11,8 @@
   - [x] 干净 Git 仓库初始化与 V2 真机 `.icns` / SVG 图标落盘
   - [x] Slice 1 分步开工单定标（见 `CODEX_SLICE1_PROMPT.md`）
   - [x] Step 1：只读扫描与母题聚合、arm64 `build/Trunk.app` 骨架。包内 `Contents/MacOS/Trunk --scan` 实测 535 篇、5 个候选，签名与图标通过，已真机验收（efab3d9）
-  - [x] Step 2：手记池、画布、枝叶角与 AI 节点。状态存于 `~/Library/Application Support/Trunk/Desk.canvas`。537 篇、5 母题，Dry-Run 与画布读写通过。待真机验收，未调用付费模型。
-  - [ ] Step 3：`.dmg` 打包、GitHub Actions 发版流与 `docs/index.html` 下载官网
+  - [x] Step 2：手记池、画布、枝叶角与 AI 节点。状态存于 `~/Library/Application Support/Trunk/Desk.canvas`。537 篇、5 母题，Dry-Run 与画布读写通过。已真机验收（2f4ce7b），未调用付费模型。
+  - [x] Step 3：修复主干标题与枝叶正文，生成 `dist/Trunk-v0.1.0-arm64.dmg` 及 SHA256。`scripts/verify.sh` 全部通过，修复后 UI 待真机复核。GitHub Actions、Pages 与双语 README 已就绪，未配置远端、未发布。
 
 ## 红线
 1. **绝对只读 Obsidian 原库**：严禁写入/修改/删除 `/Users/Admin/Library/Mobile Documents/iCloud~md~obsidian/Documents/手记` 内任何原文件。

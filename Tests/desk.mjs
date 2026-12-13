@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import {Desk,indexPool,search,contextFor} from '../Web/desk.mjs'
 
 const html=readFileSync('build/Trunk.app/Contents/Resources/Web/index.html','utf8')
+const sources=['desk.mjs','app.mjs'].map(file=>readFileSync('Web/'+file,'utf8').replace(/^import .*\n/gm,'')).join('')
+const expected=readFileSync('Web/index.html','utf8').replace('/* MODULES */\n',s=>s+sources)
+assert.ok(html===expected,'Stale packaged Web module or HTML. Run scripts/package-dmg.sh')
 const module=html.split('<script type="module">')[1].split('</script>')[0]
 execFileSync(process.execPath,['--input-type=module','--check'],{input:module})
 for(const [,id] of module.matchAll(/\$\('([^']+)'\)/g)) assert.ok(html.includes('id="'+id+'"'),id)
@@ -27,9 +30,13 @@ desk.prefs.ignored.push(first.name)
 desk.prefs.aliases[second.name]='我的母题'
 const main=desk.add({kind:'main',title:second.name,topic:second.name,paths:second.paths,pause:'先找反例'})
 desk.add({kind:'main',title:hits[0].title,paths:[hits[0].path]})
-const spike=desk.add({kind:'spike',title:'支线'})
+assert.equal(desk.capture('   '),undefined)
+const spike=desk.capture('  支线  ')
+assert.equal(desk.label(spike.trunk),'支线')
+assert.equal(new Desk(JSON.parse(desk.serialize())).find(spike.id).trunk.title,'支线')
 assert.equal(desk.mains.length,2)
 desk.merge(spike,50,50)
+assert.equal(spike.height,main.height)
 assert.equal(desk.mains.length,3)
 spike.trunk.closed='已解决'
 const ai=desk.connect(main)

@@ -1,0 +1,34 @@
+name: macOS release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify arm64 disk image
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][a-zA-Z0-9.+-]+)?$ ]]
+          plutil -replace CFBundleShortVersionString -string "${version%%[-+]*}" Sources/Info.plist
+          scripts/package-dmg.sh
+          cd dist
+          image="Trunk-v${version%%[-+]*}-arm64.dmg"
+          shasum -a 256 -c "$image.sha256"
+          # A stable asset name keeps the Pages link valid across releases.
+          cp "$image" Trunk-arm64.dmg
+          shasum -a 256 Trunk-arm64.dmg > Trunk-arm64.dmg.sha256
+      - name: Publish disk images and SHA256 files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.dmg.sha256 \
+            --verify-tag --generate-notes --title "Trunk $GITHUB_REF_NAME"

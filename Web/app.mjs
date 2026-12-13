@@ -159,17 +159,18 @@ function closeNode(n,reason) {
   commit()
 }
 function spike(title) {
-  if(!title.trim()) return
-  prefs.folded=false
-  desk.add({kind:'spike',title:title.trim()})
+  if(!desk.capture(title)) return false
   commit()
+  $('spikes').scrollTop=0
+  return true
 }
 function renderSpikes() {
   const spikes=desk.nodes.filter(n=>n.trunk.kind==='spike'&&!n.trunk.closed)
   $('spikeCount').textContent=spikes.length||''
   $('spikes').replaceChildren()
   for(const n of spikes.reverse()) {
-    const row=el('div','spike',desk.label(n))
+    const row=el('div','spike')
+    row.append(el('p','ideaText',desk.label(n.trunk)))
     const actions=el('div','row')
     actions.append(button('合入主干',()=>{
       desk.merge(n,view.scrollLeft+48,view.scrollTop+80)
@@ -236,7 +237,7 @@ function mainCard(a,n,head) {
   const port=button('↗',()=>{},'port','拖线或点击创建 AI 推进节点')
   port.onpointerdown=e=>begin(e,n,'wire')
   port.onclick=e=>{if(e.detail===0) commit(desk.connect(n))}
-  a.append(button(desk.label(t),()=>inspect(n),'title'),button(summary,()=>inspect(n),'preview'),el('div','space'),pause,footer,port)
+  a.append(button(desk.label(t),()=>inspect(n),'title',desk.label(t)),button(summary,()=>inspect(n),'preview'),el('div','space'),pause,footer,port)
 }
 async function run(n) {
   const t=n.trunk, source=desk.parent(n),dry=prefs.dry
@@ -327,7 +328,7 @@ function bind() {
   $('history').onclick=()=>{
     const area=openDrawer('已收口')
     for(const n of desk.nodes.filter(n=>n.trunk.closed).reverse()) {
-      const row=el('div','spike',desk.label(n)+' · '+n.trunk.closed)
+      const row=el('div','spike',desk.label(n.trunk)+' · '+n.trunk.closed)
       row.append(button('恢复',()=>{
         delete n.trunk.closed
         prefs.folded=false
@@ -337,7 +338,12 @@ function bind() {
       area.append(row)
     }
   }
-  $('capture').onsubmit=e=>{e.preventDefault();spike($('idea').value);$('idea').value=''}
+  $('capture').onsubmit=e=>{
+    e.preventDefault()
+    const input=$('idea')
+    if(spike(input.value)) input.value=''
+    input.focus()
+  }
   $('restore').onclick=()=>{prefs.ignored=[];themes();save()}
   window.onkeydown=e=>{
     if(e.key==='Escape'&&!e.isComposing) $('drawer').hidden=true

@@ -54,9 +54,11 @@ h1{font-size:20px;color:var(--ink);margin:14px 0 5px;letter-spacing:.03em}
 #corner strong{font-size:13px}
 #corner button{color:var(--link)}
 #capture{margin-top:7px}
-#capture button{font-size:18px}
+#capture button{flex:none;background:var(--tint);font-weight:600;padding:8px 10px}
 #spikes{overflow:auto;max-height:24vh}
 .spike{padding:10px 0 4px;border-bottom:1px solid var(--edge);overflow-wrap:anywhere;font-size:13px}
+.ideaText{margin:0 0 5px;color:var(--ink);line-height:21px;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.spike .row{justify-content:flex-end}
 #drawer{position:absolute;right:0;top:0;bottom:0;width:min(422px,85%);border-left:1px solid var(--edge);box-shadow:var(--shadow);display:flex;flex-direction:column}
 #detail{overflow:auto;padding:20px;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text;-webkit-user-select:text;line-height:1.8}
 #detail h3{margin:0 0 10px}
@@ -69,6 +71,9 @@ summary{cursor:pointer;font-weight:550}
 .grip button{padding:2px 4px}
 .title,.preview,.branch{padding:0;text-align:left;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .title{font-weight:620;font-size:16px;line-height:22px;-webkit-line-clamp:2}
+.main.card{gap:6px}
+.main .title{display:block;appearance:none;flex:none;line-height:24px;max-height:76px;overflow:auto;padding:2px 0;white-space:normal}
+.main .preview{flex:none}
 .preview{font-size:13px;color:var(--muted);-webkit-line-clamp:2;line-height:19px}
 .card input[type=text]{padding:6px 8px}
 .card footer{display:flex;align-items:center;justify-content:space-between;gap:4px}

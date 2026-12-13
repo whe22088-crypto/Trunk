@@ -1,7 +1,8 @@
 import Foundation
 import NaturalLanguage
 
-struct Note {
+struct Note: Encodable {
+    let raw: String
     let path: String
     let day: String
     let body: String
@@ -19,7 +20,7 @@ struct Theme: Encodable {
     let signals: Int
 }
 
-struct Vault {
+struct Vault: Encodable {
     static let root = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Mobile Documents/iCloud~md~obsidian/Documents/手记")
     let notes: [Note]
@@ -67,7 +68,7 @@ struct Vault {
                 let stem = file.deletingPathExtension().lastPathComponent
                 let day = [fields["date"], fields["created"], stem].compactMap { $0 }.map { String($0.prefix(10)) }
                     .first { date.date(from: $0) != nil } ?? info.contentModificationDate.map { date.string(from: $0) } ?? ""
-                notes.append(Note(path: path, day: day, body: body, status: fields["status"] ?? "",
+                notes.append(Note(raw: raw, path: path, day: day, body: body, status: fields["status"] ?? "",
                                   tags: tags, title: fields["summary"] ?? fields["title"] ?? stem))
             }
         }

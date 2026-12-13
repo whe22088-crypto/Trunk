@@ -10,8 +10,8 @@
 - **当前进度**：
   - [x] 干净 Git 仓库初始化与 V2 真机 `.icns` / SVG 图标落盘
   - [x] Slice 1 分步开工单定标（见 `CODEX_SLICE1_PROMPT.md`）
-  - [x] Step 1：只读扫描与母题聚合、arm64 `build/Trunk.app` 骨架。包内 `Contents/MacOS/Trunk --scan` 实测 535 篇、5 个候选，签名与图标通过，GUI 待宿主机验收
-  - [ ] Step 2：画布核心闭环（拖卡、WIP ≤ 2、枝叶角、节点拉线调 AI 短卡、暂停签与收口、JSON Canvas 1.0 外部持久化）
+  - [x] Step 1：只读扫描与母题聚合、arm64 `build/Trunk.app` 骨架。包内 `Contents/MacOS/Trunk --scan` 实测 535 篇、5 个候选，签名与图标通过，已真机验收（efab3d9）
+  - [x] Step 2：手记池、画布、枝叶角与 AI 节点。状态存于 `~/Library/Application Support/Trunk/Desk.canvas`。537 篇、5 母题，Dry-Run 与画布读写通过。待真机验收，未调用付费模型。
   - [ ] Step 3：`.dmg` 打包、GitHub Actions 发版流与 `docs/index.html` 下载官网
 
 ## 红线

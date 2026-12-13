@@ -20,7 +20,6 @@ import WebKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
-    private var vault: Vault?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -29,35 +28,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSMenuItem()
         item.submenu = appMenu
         menu.addItem(item)
+        let edit = NSMenu(title: "编辑")
+        let editItem = NSMenuItem()
+        editItem.submenu = edit
+        menu.addItem(editItem)
+        for (name, action, key) in [("撤销","undo:","z"), ("重做","redo:","Z"),
+                                     ("剪切","cut:","x"), ("复制","copy:","c"),
+                                     ("粘贴","paste:","v"), ("全选","selectAll:","a")] {
+            edit.addItem(withTitle: name, action: NSSelectorFromString(action), keyEquivalent: key)
+        }
         NSApp.mainMenu = menu
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.addScriptMessageHandler(Bridge(), contentWorld: .page, name: "trunk")
         let web = WKWebView(frame: .zero, configuration: config)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 740),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 810),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         window.title = "Trunk"
-        window.minSize = NSSize(width: 640, height: 420)
+        window.minSize = NSSize(width: 900, height: 560)
         window.contentView = web
         window.center()
         let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Web")!
         web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try Vault.scan() }
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let index):
-                    self.vault = index
-                    self.window.subtitle = "手记池 · \(index.notes.count) 篇  /  \(index.themes.count) 个母题候选"
-                case .failure(let error):
-                    self.window.subtitle = "手记池读取失败 · \(error.localizedDescription)"
-                }
-            }
-        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

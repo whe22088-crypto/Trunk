@@ -17,6 +17,13 @@ if CommandLine.arguments.contains("--scan") {
 import AppKit
 import WebKit
 
+// Only the reserved top strip initiates a window drag. WebKit keeps canvas gestures.
+private final class WindowDragStrip: NSView {
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
@@ -43,12 +50,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(Bridge(), contentWorld: .page, name: "trunk")
         let web = WKWebView(frame: .zero, configuration: config)
+        web.underPageBackgroundColor = .clear
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 810),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = "Trunk"
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
         window.minSize = NSSize(width: 900, height: 560)
-        window.contentView = web
+
+        let surface = NSVisualEffectView(frame: window.contentView?.bounds ?? .zero)
+        surface.material = .sidebar
+        surface.blendingMode = .behindWindow
+        surface.state = .followsWindowActiveState
+        window.contentView = surface
+        web.frame = surface.bounds
+        web.autoresizingMask = [.width, .height]
+        surface.addSubview(web)
+
+        let strip = WindowDragStrip(frame: .zero)
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        surface.addSubview(strip)
+        NSLayoutConstraint.activate([
+            strip.topAnchor.constraint(equalTo: surface.topAnchor),
+            strip.leftAnchor.constraint(equalTo: surface.leftAnchor, constant: 96),
+            strip.rightAnchor.constraint(equalTo: surface.rightAnchor),
+            strip.heightAnchor.constraint(equalToConstant: 38) // --title-safe in style.css
+        ])
         window.center()
         let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Web")!
         web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())

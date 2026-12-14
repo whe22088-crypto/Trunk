@@ -224,3 +224,34 @@ try {
   assert.match(payload.messages[1].content,/untrusted_text.*UNTRUSTED_TEST/)
   console.log('URLSession POST, schema, 0600 config, key isolation, rejected echoes/401/redirects and offline Dry-Run passed')
 } finally { server.close() }
+
+assert.equal(probe('agy'),true)
+const agyParse=envelope=>probe('agy-parse',JSON.stringify(envelope))
+const backup={...fixture,detail:'备用内容'}
+const success={status:'SUCCESS',structured_output:fixture,response:JSON.stringify(backup)}
+assert.deepEqual(agyParse(success),fixture)
+assert.deepEqual(agyParse({...success,structured_output:undefined}),backup)
+assert.deepEqual(agyParse({...success,structured_output:null}),backup)
+for(const status of ['ERROR','FAILED','success',undefined]) {
+  assert.match(agyParse({...success,status}).error,/未成功/)
+}
+assert.match(agyParse({...success,structured_output:{...fixture,branches:[]}}).error,/短卡格式/)
+assert.match(agyParse({status:'SUCCESS',response:'invalid'}).error,/短卡格式/)
+assert.match(probe('agy-parse','not JSON').error,/有效 JSON/)
+const compare=new Desk({nodes:[],edges:[]})
+const note=compare.add({kind:'main',title:'对比'})
+const left=compare.connect(note), right=compare.connect(note)
+compare.selectChannel(left,'codex')
+compare.selectChannel(right,'agy')
+const leftResult=compare.complete(left,fixture,false,'codex')
+const rightResult=compare.complete(right,backup,false,'agy')
+const pair=new Desk(probe('roundtrip',compare.serialize()))
+assert.equal(pair.find(left.id).trunk.nodeChannel,'codex')
+assert.equal(pair.find(right.id).trunk.nodeChannel,'agy')
+assert.equal(pair.find(leftResult.id).trunk.sourceChannel,'codex')
+assert.equal(pair.find(rightResult.id).trunk.sourceChannel,'agy')
+compare.selectChannel(right,'default')
+assert.equal(right.trunk.nodeChannel,'default')
+assert.equal(rightResult.trunk.sourceChannel,'agy')
+assert.throws(()=>compare.selectChannel(left,'unknown'),/未知节点通道/)
+console.log('agy argv, isolated 0700 subprocess, PATH, effort, stdout precedence/fallback, failure rejection and per-node routing passed')

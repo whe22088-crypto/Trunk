@@ -130,3 +130,6 @@ footer button,footer select{padding:4px;color:var(--link)}
 .providerForm input[type=checkbox]{width:auto;accent-color:var(--ice)}
 .providerForm .apply{padding:10px;font-size:14px}
 #saved:empty{display:none}
+.ai .routes{justify-content:space-between;flex:none}
+.ai .route{min-width:0;flex:1;padding:4px;color:var(--link);background:var(--desk)}
+.ai .routes label{flex:none;white-space:nowrap}

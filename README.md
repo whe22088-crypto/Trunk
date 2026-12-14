@@ -34,6 +34,10 @@ shasum -a 256 -c Trunk-arm64.dmg.sha256
 - Choose a next step, prompt rewrite, critique or custom instruction per node. Copy the full rewritten prompt from the detail drawer.
 - Dry-Run 免费且离线。关闭后，所连卡片的资料片段、暂停签和指令会发往所选通道，可能消耗额度。默认复用已登录的 ChatGPT 桌面版 Codex CLI（只读、默认档）。
 - Dry-Run is local and free. Live runs send connected excerpts, next steps and instructions to the selected service. The default uses the signed-in Codex CLI in ChatGPT for Mac in read-only mode at the default tier.
+- 在「AI 通道」选择本机反重力（agy），可设置 low、medium（默认）或 high。节点可跟随默认通道，或单独指定 Codex / 反重力。将同一张手记连到两个节点即可对比结果。
+- Select Antigravity in AI channel and choose low, medium (default) or high effort. Each node can follow the default or pin Codex or Antigravity. Connect two nodes to the same note for a comparison.
+- Trunk 优先使用 `/Users/Admin/.local/bin/agy`，其次从应用的 `PATH` 查找。调用时使用独立空目录、沙箱及禁用斜杠命令的选项。提示词通过命令行参数传入，可能出现在本机进程列表中。
+- Trunk checks the path above, then the app’s `PATH`. It runs agy in an empty private directory with sandboxing enabled and slash commands disabled. The prompt is a command-line argument and may appear in local process listings.
 - 在「AI 通道」中填写 Base URL（本机 Ollama 示例为 `http://127.0.0.1:11434/v1`）、已安装的模型名和可选密钥。远程地址要求 HTTPS，服务需支持 [Chat Completions 结构化输出](https://docs.ollama.com/api/openai-compatibility)。
 - Under AI channel, enter a base URL, model and optional key. The service must support `POST /chat/completions` with `response_format.type=json_schema`. Remote endpoints require HTTPS.
 - 可选密钥以明文存于本机独立文件 `~/Library/Application Support/Trunk/provider.json`（权限 `0600`），请勿分享此文件。自定义指令随画布保存，请勿在其中填写密钥。

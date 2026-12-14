@@ -35,13 +35,27 @@ private func problem(_ text: String) -> NSError {
     NSError(domain: "Trunk", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
 }
 
-enum Channel: String, Codable, Sendable { case codex, compatible }
+enum Channel: String, Codable, Sendable { case codex, agy, compatible }
+enum AgyEffort: String, Codable, Sendable { case low, medium, high }
+enum NodeChannel: String, Sendable {
+    case automatic = "default", codex, agy
+
+    func resolve(_ configured: Channel) -> Channel {
+        switch self {
+        case .automatic: return configured
+        case .codex: return .codex
+        case .agy: return .agy
+        }
+    }
+}
 
 struct ProviderConfig: Codable, Sendable {
     var channel: Channel = .codex
     var baseURL = "http://127.0.0.1:11434/v1"
     var model = ""
     var apiKey = ""
+    // Older provider.json files have no effort field.
+    var effort: AgyEffort?
 
     func endpoint() throws -> URL {
         guard let parts = URLComponents(string: baseURL), let host = parts.host?.lowercased(), !host.isEmpty,
@@ -57,6 +71,7 @@ struct ProviderConfig: Codable, Sendable {
     // Only return a presence bit for credentials, never the saved key.
     var status: [String: Any] {
         ["channel":channel.rawValue,"baseURL":baseURL,"model":model,"hasKey":!apiKey.isEmpty,
+         "effort":(effort ?? .medium).rawValue,"agyInstalled":AntigravityCLIProvider.locate() != nil,
          "installed":FileManager.default.isExecutableFile(atPath: CodexCLIProvider.path)]
     }
 }
@@ -70,8 +85,10 @@ extension Workspace {
         catch { throw problem("无法读取 provider.json，请检查配置") }
     }
 
-    func configure(channel: Channel, baseURL: String, model: String, key: String, clear: Bool) throws -> ProviderConfig {
+    func configure(channel: Channel, baseURL: String, model: String, key: String, clear: Bool,
+                   effort: AgyEffort? = nil) throws -> ProviderConfig {
         var config = try provider()
+        if channel == .agy { config.effort = effort ?? config.effort ?? .medium }
         if channel == .compatible {
             let base = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
             let secret = key.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -217,6 +234,92 @@ struct CodexCLIProvider: AIProvider {
     }
 }
 
+struct AntigravityCLIProvider: AIProvider {
+    let effort: AgyEffort
+    let executable: URL?
+
+    init(effort: AgyEffort = .medium, executable: URL? = locate()) {
+        self.effort = effort
+        self.executable = executable
+    }
+
+    static func locate(preferred: String = "/Users/Admin/.local/bin/agy",
+                       path: String = ProcessInfo.processInfo.environment["PATH"] ?? "") -> URL? {
+        let folders = path.split(separator: ":").filter { $0.hasPrefix("/") }
+        for candidate in [preferred] + folders.map({ String($0) + "/agy" }) {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: candidate, isDirectory: &isDirectory),
+               !isDirectory.boolValue, FileManager.default.isExecutableFile(atPath: candidate) {
+                return URL(fileURLWithPath: candidate)
+            }
+        }
+        return nil
+    }
+
+    func arguments(schemaPath: String, prompt: String) -> [String] {
+        ["--output-format", "json", "--disable-slash-commands", "--sandbox",
+         "--effort", effort.rawValue, "--print-timeout", "180s", "--json-schema", schemaPath,
+         "--print", prompt]
+    }
+
+    static func parse(_ data: Data) throws -> Advance {
+        guard let envelope = try? JSONSerialization.jsonObject(with: data) as? [String:Any] else {
+            throw problem("反重力未返回有效 JSON，请检查 agy 版本和登录状态")
+        }
+        guard envelope["status"] as? String == "SUCCESS" else {
+            throw problem("反重力运行未成功，请检查 agy 登录、额度或超时后重试")
+        }
+        let content: Data
+        if let structured = envelope["structured_output"], !(structured is NSNull) {
+            guard let object = structured as? [String:Any] else { throw problem("反重力结构化输出格式错误") }
+            content = try JSONSerialization.data(withJSONObject: object)
+        } else if let response = envelope["response"] as? String {
+            content = Data(response.utf8)
+        } else {
+            throw problem("反重力缺少结构化输出和备用回复")
+        }
+        do { return try Advance.decode(content) }
+        catch { throw problem("反重力回复不符合短卡格式，请重试") }
+    }
+
+    func run(_ prompt: Prompt) async throws -> Advance {
+        try await Task.detached { try execute(prompt) }.value
+    }
+
+    private func execute(_ prompt: Prompt) throws -> Advance {
+        guard let executable else { throw problem("未找到反重力 CLI，请安装 agy 或检查 PATH") }
+        let fm = FileManager.default
+        let session = fm.temporaryDirectory.appendingPathComponent("Trunk-agy-" + UUID().uuidString)
+        let work = session.appendingPathComponent("work")
+        let schema = session.appendingPathComponent("schema.json")
+        let restricted: [FileAttributeKey:Any] = [.posixPermissions: 0o700]
+        try fm.createDirectory(at: session, withIntermediateDirectories: false, attributes: restricted)
+        defer { try? fm.removeItem(at: session) }
+        // The schema lives outside the empty working directory.
+        try fm.createDirectory(at: work, withIntermediateDirectories: false, attributes: restricted)
+        try Advance.schema.write(to: schema, atomically: true, encoding: .utf8)
+        let task = Process()
+        task.executableURL = executable
+        task.currentDirectoryURL = work
+        task.arguments = arguments(schemaPath: schema.path, prompt: prompt.system + "\n\n" + prompt.material)
+        let stdout = Pipe()
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = stdout
+        task.standardError = FileHandle.nullDevice
+        do { try task.run() }
+        catch { throw problem("无法启动反重力，请检查 agy 的执行权限") }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 190) {
+            if task.isRunning { task.terminate() }
+        }
+        let data = stdout.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
+        guard task.terminationStatus == 0 else {
+            throw problem("反重力异常退出（\(task.terminationStatus)），请检查登录、沙箱权限或超时")
+        }
+        return try Self.parse(data)
+    }
+}
+
 private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
@@ -260,7 +363,8 @@ struct OpenAICompatibleProvider: AIProvider {
 }
 
 extension Workspace {
-    func run(_ input: String, dry: Bool, op: PromptOperator, custom: String) async throws -> String {
+    func run(_ input: String, dry: Bool, op: PromptOperator, custom: String,
+             nodeChannel: NodeChannel = .automatic) async throws -> String {
         let prompt = try Prompt(input, op: op, custom: custom)
         let provider: any AIProvider
         var secret = ""
@@ -268,8 +372,9 @@ extension Workspace {
         else {
             let config = try self.provider()
             secret = config.apiKey
-            switch config.channel {
+            switch nodeChannel.resolve(config.channel) {
             case .codex: provider = CodexCLIProvider(directory: directory)
+            case .agy: provider = AntigravityCLIProvider(effort: config.effort ?? .medium)
             case .compatible: provider = OpenAICompatibleProvider(config: config)
             }
         }

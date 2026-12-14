@@ -2,6 +2,7 @@ const mainHeight = 252
 export const operators=Object.freeze({
   advance:'推进下一步',reframe_prompt:'重构我的 Prompt',critique:'找反例与盲区',custom:'自定义指令'
 })
+export const nodeChannels=Object.freeze({default:'跟随默认',codex:'Codex',agy:'反重力'})
 function setOperator(n,op) {
   if(!Object.hasOwn(operators,op)) throw Error('未知提示词算子')
   n.trunk.operator=op
@@ -171,13 +172,21 @@ export class Desk {
     n.trunk.status='ready'
     this.redoStack.length=0
   }
+  selectChannel(n,channel) {
+    if(n.trunk.kind!=='ai'||n.trunk.status==='running') return
+    if(!Object.hasOwn(nodeChannels,channel)) throw Error('未知节点通道')
+    n.trunk.nodeChannel=channel
+    n.trunk.status='ready'
+    this.redoStack.length=0
+  }
   connect(n,x=n.x+n.width+72,y=n.y+18) {
     return this.add({kind:'ai',title:'AI 推进',status:'ready'},x,y,n)
   }
-  complete(ai,answer,dry) {
+  complete(ai,answer,dry,channel) {
     if(this.find(ai.id)!==ai) return
     if (!answer.conclusion?.trim() || !Array.isArray(answer.branches) || typeof answer.detail!=='string') throw Error('结果格式不完整')
     const t={kind:'result',operator:ai.trunk.operator,title:answer.conclusion.trim(),branches:answer.branches.filter(s=>typeof s==='string'&&s.trim()).slice(0,3),detail:answer.detail,dry}
+    if(channel && !dry) t.sourceChannel=channel
     ai.trunk.status='done'
     return this.add(t,ai.x+ai.width+72,ai.y-28,ai)
   }

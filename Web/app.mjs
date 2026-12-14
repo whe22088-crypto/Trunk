@@ -1,4 +1,4 @@
-import {Desk, indexPool, search, contextFor, operators} from './desk.mjs'
+import {Desk, indexPool, search, contextFor, operators, nodeChannels} from './desk.mjs'
 
 const $ = id => document.getElementById(id)
 const view=$('viewport'), world=$('world')
@@ -6,7 +6,7 @@ const bridge=(action,params={})=>window.webkit.messageHandlers.trunk.postMessage
 let desk, prefs, pool, library=new Map(), gesture, dragItem, toastTimer, scrollTimer, saveID=0
 let selected=null
 let provider=null
-const channelName=()=>provider?.channel==='compatible'?provider.model:'本机 Codex'
+const channelName=(channel=provider?.channel)=>channel==='compatible'?provider.model:channel==='agy'?'本机反重力':'本机 Codex'
 const byId=id=>desk.find(id)
 const point=e=>({x:e.clientX-world.getBoundingClientRect().left,y:e.clientY-world.getBoundingClientRect().top})
 const system=matchMedia('(prefers-color-scheme: dark)')
@@ -273,13 +273,15 @@ async function run(n) {
   if(t.status==='running') return
   try {
     const input=contextFor(source.trunk,desk.label(source.trunk),library)
+    const nodeChannel=t.nodeChannel??'default'
+    const sourceChannel=nodeChannel==='default'?provider?.channel:nodeChannel
     t.status='running'
     t.started=Date.now()
     t.dry=dry
     commit()
-    const output=await bridge('run',{input,dry,operator:t.operator,custom:t.operator==='custom'?t.custom||'':''})
+    const output=await bridge('run',{input,dry,nodeChannel,operator:t.operator,custom:t.operator==='custom'?t.custom||'':''})
     if(byId(n.id)!==n) return
-    const result=desk.complete(n,JSON.parse(output),dry)
+    const result=desk.complete(n,JSON.parse(output),dry,sourceChannel)
     const editing=document.activeElement?.matches('input') || gesture
     commit(!editing && desk.visible(result)?result:null)
     if(editing) notify('推进完成 · 结果已放在节点右侧')
@@ -315,12 +317,22 @@ function aiCard(a,n,head) {
   toggle.disabled=busy
   toggle.onchange=()=>{prefs.dry=toggle.checked;commit()}
   field.append(toggle,'Dry-Run')
-  field.title='全局开关 · 关闭后将所连卡片资料发送至 '+channelName()+'，可能消耗额度'
+  const route=el('select','route')
+  route.setAttribute('aria-label','此节点的 AI 通道')
+  for(const [key,label] of Object.entries(nodeChannels)) route.add(new Option(label,key))
+  route.value=t.nodeChannel??'default'
+  route.disabled=busy
+  route.onchange=()=>{desk.selectChannel(n,route.value);commit()}
+  const destination=channelName(route.value==='default'?provider?.channel:route.value)
+  route.title='仅此节点 · '+destination
+  const controls=el('div','row routes')
+  controls.append(route,field)
+  field.title='全局开关 · 关闭后将所连卡片资料发送至 '+destination+'，可能消耗额度'
   const state=el('div','state',busy?'正在推进…':t.status==='ready'?'已连接主干':t.status==='done'?'已生成结果':t.status)
   if(busy) a.classList.add('running')
-  const start=button(busy?'运行中…':prefs.dry?'▷  运行演练':'▷  '+channelName(),()=>run(n),'run cut',field.title)
+  const start=button(busy?'运行中…':prefs.dry?'▷  运行演练':'▷  '+destination,()=>run(n),'run cut',field.title)
   start.disabled=busy||(!prefs.dry&&!provider)
-  a.append(field,state,start)
+  a.append(controls,state,start)
 }
 function resultCard(a,n,head) {
   const t=n.trunk
@@ -360,7 +372,8 @@ function render() {
       selectCard(n.id)
     }
     Object.assign(a.style,{left:n.x+'px',top:n.y+'px',width:n.width+'px',height:n.height+'px'})
-    const caption={main:t.topic?'常青母题':t.paths?'手记引用':'主干',ai:'AI 推进',result:t.dry?'演练结果':'推进结果'}
+    const origin={codex:'Codex',agy:'反重力',compatible:'API'}[t.sourceChannel]
+    const caption={main:t.topic?'常青母题':t.paths?'手记引用':'主干',ai:'AI 推进',result:t.dry?'演练结果':origin?origin+' · 结果':'推进结果'}
     const head=el('div','grip',caption[t.kind])
     head.append(el('span','space'))
     head.onpointerdown=e=>{if(!e.target.closest('button')) begin(e,n,'move')}
@@ -381,9 +394,10 @@ function providerDrawer() {
   const area=openDrawer('AI 通道')
   const form=el('form','providerForm')
   area.append(form)
-  const status=provider.channel==='codex'
-    ? '本机 Codex · '+(provider.installed?'已检测到 CLI':'未找到 CLI')
-    : provider.model+' · '+(provider.hasKey?'已保存密钥':'未设置密钥')+' · 未测试连接'
+  const status=provider.channel==='compatible'
+    ? provider.model+' · '+(provider.hasKey?'已保存密钥':'未设置密钥')+' · 未测试连接'
+    : channelName()+' · '+(provider.channel==='agy'?provider.effort+' · ':'')+
+      ((provider.channel==='agy'?provider.agyInstalled:provider.installed)?'已检测到 CLI':'未找到 CLI')
   form.append(el('small','', '当前：'+status))
   function field(container,label,control) {
     const wrap=el('label','',label)
@@ -393,8 +407,14 @@ function providerDrawer() {
   }
   const channel=field(form,'模型服务',el('select'))
   channel.add(new Option('本机 Codex（默认）','codex'))
+  channel.add(new Option('本机反重力（agy）','agy'))
   channel.add(new Option('Ollama 或 OpenAI 兼容 API','compatible'))
   channel.value=provider.channel
+  const effort=field(form,'思考强度 · Effort',el('select'))
+  for(const level of ['low','medium','high']) effort.add(new Option(level,level))
+  effort.value=provider.effort??'medium'
+  const missing=el('small','','未找到 agy，请检查本机安装路径或 PATH。')
+  form.append(missing)
   const settings=el('fieldset')
   form.append(settings)
   const base=field(settings,'Base URL',el('input'))
@@ -414,7 +434,9 @@ function providerDrawer() {
   wipe.append(clear,'清除已保存密钥')
   settings.append(wipe,el('small','','远程服务使用 HTTPS。更换地址后请重新填写密钥。密钥仅存于本机 provider.json。'))
   function update() {
-    settings.hidden=settings.disabled=channel.value==='codex'
+    settings.hidden=settings.disabled=channel.value!=='compatible'
+    effort.parentElement.hidden=channel.value!=='agy'
+    missing.hidden=channel.value!=='agy'||provider.agyInstalled
     const keep=provider.hasKey && base.value.trim()===provider.baseURL
     wipe.hidden=!keep
     if(!keep) clear.checked=false
@@ -431,7 +453,7 @@ function providerDrawer() {
     e.preventDefault()
     submit.disabled=true
     try {
-      provider=await bridge('configure',{channel:channel.value,baseURL:base.value,model:model.value,
+      provider=await bridge('configure',{channel:channel.value,effort:effort.value,baseURL:base.value,model:model.value,
         apiKey:settings.disabled?'':key.value,clear:clear.checked})
       key.value=''
       if(form.isConnected) $('dismiss').click()

@@ -8,6 +8,12 @@
 
 Bring a note or recurring theme onto a clean desk. Draw a connection to explore up to three AI-generated branches, park side ideas, and leave a one-line next step. A gentle reminder appears above two active threads.
 
+## 整理桌面 · Desk controls
+
+点击卡片右上角的 ×，或选中后按 Delete 移出，Esc 取消选中。移出主干会同时移出它的 AI 节点和结果。清空桌面只移出可见卡片，保留枝叶、已收口记录和原手记。当前会话可用 ⌘Z 撤销、⇧⌘Z 重做，最多 40 步。
+
+Click × or select a card and press Delete. Esc deselects it. Removing a main card also removes its AI nodes and results. Clearing the desk preserves parked ideas, closed records and source notes. Undo with ⌘Z and redo with ⇧⌘Z for up to 40 steps per session.
+
 ## 安装与使用 · Install
 
 Apple Silicon · macOS 13+ · Swift / AppKit / WKWebView / ES Modules

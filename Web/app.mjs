@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id)
 const view=$('viewport'), world=$('world')
 const bridge=(action,params={})=>window.webkit.messageHandlers.trunk.postMessage({action,...params})
 let desk, prefs, pool, library=new Map(), gesture, dragItem, toastTimer, scrollTimer, saveID=0
+let selected=null
 const byId=id=>desk.find(id)
 const point=e=>({x:e.clientX-world.getBoundingClientRect().left,y:e.clientY-world.getBoundingClientRect().top})
 const system=matchMedia('(prefers-color-scheme: dark)')
@@ -20,11 +21,37 @@ function button(text,fn,cls='',title='') {
   if(title) b.title=title
   return b
 }
-function notify(text) {
+function notify(text,undoable=false) {
   $('message').textContent=text
+  if(undoable) $('message').append(' · ',button('撤销',()=>historyStep(false),'undo','⌘Z'))
   $('message').hidden=false
   clearTimeout(toastTimer)
-  toastTimer=setTimeout(()=>$('message').hidden=true,4200)
+  toastTimer=setTimeout(()=>$('message').hidden=true,undoable?6500:4200)
+}
+function selectCard(id) {
+  if(selected) $(selected)?.classList.remove('selected')
+  selected=id
+  if(id) $(id)?.classList.add('selected')
+}
+function afterChange(message) {
+  desk.undoStack.at(-1).viewport=[view.scrollLeft,view.scrollTop]
+  $('drawer').hidden=true
+  selectCard(null)
+  commit()
+  notify(message,true)
+}
+function removeCard(id) {
+  if(!gesture && desk.remove(id)) afterChange('已移出桌面（原手记未受影响）')
+}
+function historyStep(redo) {
+  if(gesture) return
+  const entry=(redo?desk.redoStack:desk.undoStack).at(-1)
+  if(!(redo?desk.redo():desk.undo())) return
+  $('drawer').hidden=true
+  selectCard(null)
+  commit()
+  if(entry.viewport) view.scrollTo(...entry.viewport)
+  notify(redo?'已重做':'已撤销',redo)
 }
 async function save() {
   const id=++saveID
@@ -155,8 +182,7 @@ function inspect(n,branch) {
   }
 }
 function closeNode(n,reason) {
-  n.trunk.closed=reason
-  commit()
+  if(desk.close(n.id,reason)) afterChange(reason==='推进了一步'?'已记录推进 · 主干保留在桌面':'已收口 · '+reason)
 }
 function spike(title) {
   if(!desk.capture(title)) return false
@@ -212,12 +238,12 @@ function mainCard(a,n,head) {
   const first=library.get(paths[0])
   const summary=t.topic ? paths.length+' 篇手记 · '+(first?.title||paths[0]) :
     t.detail||first?.body.replace(/## 原文|!\[\[.*?\]\]/g,'').trim()||(paths.length?'等待来源手记':'来自枝叶暂存角')
-  head.append(button('放入枝叶',()=>{t.kind='spike';prefs.folded=false;commit()}))
+  head.append(button('放入枝叶',()=>{desk.redoStack.length=0;t.kind='spike';prefs.folded=false;commit()}))
   const pause=el('input')
   pause.type='text'
   pause.placeholder='暂停签 / 下一步'
   pause.value=t.pause||''
-  pause.oninput=()=>{t.pause=pause.value;save()}
+  pause.oninput=()=>{desk.redoStack.length=0;t.pause=pause.value;save()}
   pause.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing) pause.blur()}
   const footer=el('footer')
   const close=el('select')
@@ -225,14 +251,7 @@ function mainCard(a,n,head) {
   for(const label of ['收口','推进了一步','已解决','归档']) close.add(new Option(label,label))
   close.options[0].disabled=true
   close.selectedIndex=0
-  close.onchange=()=>{
-    if(close.value==='推进了一步') {
-      t.steps=(t.steps||0)+1
-      ;(t.progress??=[]).push({at:new Date().toISOString(),pause:t.pause||''})
-      commit()
-      notify('已记录推进 · 主干保留在桌面')
-    } else closeNode(n,close.value)
-  }
+  close.onchange=()=>closeNode(n,close.value)
   footer.append(button(t.steps?'已推进 '+t.steps+' 步':'查看详情',()=>inspect(n)),close)
   const port=button('↗',()=>{},'port','拖线或点击创建 AI 推进节点')
   port.onpointerdown=e=>begin(e,n,'wire')
@@ -249,11 +268,13 @@ async function run(n) {
     t.dry=dry
     commit()
     const output=await bridge('run',{input,dry})
+    if(byId(n.id)!==n) return
     const result=desk.complete(n,JSON.parse(output),dry)
     const editing=document.activeElement?.matches('input') || gesture
     commit(!editing && desk.visible(result)?result:null)
     if(editing) notify('推进完成 · 结果已放在节点右侧')
   } catch(e) {
+    if(byId(n.id)!==n) return
     t.status=String(e)
     commit()
   }
@@ -294,6 +315,8 @@ function render() {
   $('history').hidden=!desk.nodes.some(n=>n.trunk.closed)
   const active=desk.nodes.filter(n=>desk.visible(n))
   const visibleIDs=new Set(active.map(n=>n.id))
+  $('clearDesk').hidden=!active.length
+  if(!visibleIDs.has(selected)) selectCard(null)
   for(const card of [...$('cards').children]) {
     if(!visibleIDs.has(card.id)) card.remove()
   }
@@ -303,6 +326,12 @@ function render() {
     if(existing && (existing.contains(document.activeElement) && document.activeElement.matches('input[type=text]') || gesture?.n===n)) continue
     const t=n.trunk,a=el('article','card '+t.kind)
     a.id=n.id
+    a.classList.toggle('selected',selected===n.id)
+    a.onpointerdown=e=>{
+      if(e.button!==0) return
+      if(!e.target.closest('input,select')) document.activeElement?.blur()
+      selectCard(n.id)
+    }
     Object.assign(a.style,{left:n.x+'px',top:n.y+'px',width:n.width+'px',height:n.height+'px'})
     const caption={main:t.topic?'常青母题':t.paths?'手记引用':'主干',ai:'AI 推进',result:t.dry?'演练结果':'推进结果'}
     const head=el('div','grip',caption[t.kind])
@@ -310,6 +339,9 @@ function render() {
     head.onpointerdown=e=>{if(!e.target.closest('button')) begin(e,n,'move')}
     a.append(head)
     ;({main:mainCard,ai:aiCard,result:resultCard})[t.kind](a,n,head)
+    const remove=button('×',()=>removeCard(n.id),'remove','移出桌面，不删原手记')
+    remove.setAttribute('aria-label','移出桌面，不删原手记')
+    head.append(remove)
     if(existing) existing.replaceWith(a)
     else $('cards').append(a)
   }
@@ -319,6 +351,9 @@ function render() {
 }
 
 function bind() {
+  $('clearDesk').onclick=()=>{
+    if(!gesture && desk.clearDesk()) afterChange('已清空桌面（原手记未受影响）')
+  }
   $('saved').onclick=save
   $('collapse').onclick=()=>{prefs.collapsed=!prefs.collapsed;appearance();save()}
   $('mode').onclick=()=>{prefs.theme={auto:'light',light:'dark',dark:'auto'}[prefs.theme];appearance();save()}
@@ -330,10 +365,11 @@ function bind() {
     for(const n of desk.nodes.filter(n=>n.trunk.closed).reverse()) {
       const row=el('div','spike',desk.label(n.trunk)+' · '+n.trunk.closed)
       row.append(button('恢复',()=>{
-        delete n.trunk.closed
         prefs.folded=false
-        $('drawer').hidden=true
-        commit(n.trunk.kind==='main'?n:null)
+        if(desk.close(n.id,undefined)) {
+          afterChange('已恢复')
+          if(n.trunk.kind==='main') reveal(n)
+        }
       }))
       area.append(row)
     }
@@ -345,8 +381,28 @@ function bind() {
     input.focus()
   }
   $('restore').onclick=()=>{prefs.ignored=[];themes();save()}
+  const editing=()=>document.activeElement?.matches('input,textarea,select,[contenteditable]')
+  window.trunkHistory=redo=>{
+    if(editing()) document.execCommand(redo?'redo':'undo')
+    else historyStep(redo)
+  }
   window.onkeydown=e=>{
-    if(e.key==='Escape'&&!e.isComposing) $('drawer').hidden=true
+    if(e.isComposing || e.defaultPrevented) return
+    if(e.key==='Escape') {
+      $('drawer').hidden=true
+      selectCard(null)
+      return
+    }
+    if(!editing() && e.metaKey && e.key.toLowerCase()==='z') {
+      e.preventDefault()
+      historyStep(e.shiftKey)
+      return
+    }
+    if(!editing() && selected && ['Backspace','Delete'].includes(e.key)) {
+      e.preventDefault()
+      removeCard(selected)
+      return
+    }
     if(e.metaKey&&e.key==='f') {
       e.preventDefault()
       prefs.collapsed=false
@@ -372,6 +428,7 @@ function bind() {
   }
   world.onpointerdown=e=>{
     if(e.target!==world||e.button!==0) return
+    selectCard(null)
     gesture={type:'pan',x:view.scrollLeft+e.clientX,y:view.scrollTop+e.clientY}
     world.setPointerCapture(e.pointerId)
   }

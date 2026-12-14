@@ -27,6 +27,11 @@ private final class WindowDragStrip: NSView {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow!
+    private weak var webView: WKWebView?
+
+    @objc private func canvasHistory(_ sender: NSMenuItem) {
+        webView?.evaluateJavaScript("window.trunkHistory?.(\(sender.tag == 1))", completionHandler: nil)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -39,8 +44,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let editItem = NSMenuItem()
         editItem.submenu = edit
         menu.addItem(editItem)
-        for (name, action, key) in [("撤销","undo:","z"), ("重做","redo:","Z"),
-                                     ("剪切","cut:","x"), ("复制","copy:","c"),
+        for (index, title) in ["撤销", "重做"].enumerated() {
+            let command = edit.addItem(withTitle: title, action: #selector(canvasHistory(_:)), keyEquivalent: "z")
+            command.keyEquivalentModifierMask = index == 0 ? [.command] : [.command, .shift]
+            command.tag = index
+            command.target = self
+        }
+        for (name, action, key) in [("剪切","cut:","x"), ("复制","copy:","c"),
                                      ("粘贴","paste:","v"), ("全选","selectAll:","a")] {
             edit.addItem(withTitle: name, action: NSSelectorFromString(action), keyEquivalent: key)
         }
@@ -50,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(Bridge(), contentWorld: .page, name: "trunk")
         let web = WKWebView(frame: .zero, configuration: config)
+        webView = web
         web.underPageBackgroundColor = .clear
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 810),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],

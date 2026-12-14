@@ -7,7 +7,8 @@ if [[ ! -x "$node_bin" ]]; then node_bin=$(command -v node); fi
 vault="$HOME/Library/Mobile Documents/iCloud~md~obsidian/Documents/手记"
 app=build/Trunk.app
 exe="$app/Contents/MacOS/Trunk"
-name=Trunk-v0.1.0-arm64.dmg
+version=$(plutil -extract CFBundleShortVersionString raw Sources/Info.plist)
+name="Trunk-v${version}-arm64.dmg"
 fingerprint() {
   "$node_bin" - "$vault" <<'NODE'
 const fs=require('node:fs'),root=process.argv[2],hash=require('node:crypto').createHash('sha256')

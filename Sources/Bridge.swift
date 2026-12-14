@@ -1,3 +1,4 @@
+import AppKit
 import WebKit
 
 @MainActor
@@ -12,6 +13,18 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         do {
             switch action {
             case "load": replyHandler(try store.load(), nil)
+            case "provider": replyHandler(try store.provider().status,nil)
+            case "configure":
+                guard let raw = request["channel"] as? String, let channel = Channel(rawValue: raw),
+                      let base = request["baseURL"] as? String, let model = request["model"] as? String,
+                      let key = request["apiKey"] as? String, let clear = request["clear"] as? Bool
+                else { replyHandler(nil, "通道设置不完整"); return }
+                let config = try store.configure(channel: channel, baseURL: base, model: model, key: key, clear: clear)
+                replyHandler(config.status,nil)
+            case "copy":
+                guard let text = request["text"] as? String else { replyHandler(nil,"缺少正文"); return }
+                NSPasteboard.general.clearContents()
+                replyHandler(NSPasteboard.general.setString(text, forType: .string),nil)
             case "save":
                 guard let json = request["json"] as? String else { throw CocoaError(.fileWriteUnknown) }
                 try store.save(json)
@@ -21,17 +34,18 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                     String(decoding: try JSONEncoder().encode(Vault.scan()), as: UTF8.self)
                 }
             case "run":
-                guard let input = request["input"] as? String, let dry = request["dry"] as? Bool
+                guard let input = request["input"] as? String, let dry = request["dry"] as? Bool,
+                      let op = PromptOperator(rawValue: request["operator"] as? String ?? "advance")
                 else { replyHandler(nil, "缺少输入"); return }
-                let directory = store.directory
-                perform(replyHandler) { try Advance.run(input, dry: dry, directory: directory) }
+                let custom = request["custom"] as? String ?? ""
+                perform(replyHandler) { [store] in try await store.run(input, dry: dry, op: op, custom: custom) }
             default: replyHandler(nil, "未知请求")
             }
         } catch { replyHandler(nil, error.localizedDescription) }
     }
 
     private func perform(_ reply: @escaping @MainActor @Sendable (Any?, String?) -> Void,
-                         _ work: @escaping @Sendable () throws -> String) {
+                         _ work: @escaping @Sendable () async throws -> String) {
         Task {
             do { reply(try await Task.detached(priority: .userInitiated, operation: work).value, nil) }
             catch { reply(nil, error.localizedDescription) }

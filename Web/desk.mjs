@@ -1,4 +1,12 @@
 const mainHeight = 252
+export const operators=Object.freeze({
+  advance:'推进下一步',reframe_prompt:'重构我的 Prompt',critique:'找反例与盲区',custom:'自定义指令'
+})
+function setOperator(n,op) {
+  if(!Object.hasOwn(operators,op)) throw Error('未知提示词算子')
+  n.trunk.operator=op
+  n.height=op==='custom'?260:216
+}
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('')
 
 export function search(notes, query) {
@@ -22,6 +30,7 @@ export class Desk {
         throw Error('无法识别画布节点')
       ids.add(n.id)
       if (n.trunk.kind==='main') n.height=Math.max(mainHeight,n.height)
+      if (n.trunk.kind==='ai') setOperator(n,n.trunk.operator??'advance')
       if (n.trunk.status === 'running') n.trunk.status = '上次运行中断，请重试'
     }
     for (const e of data.edges) {
@@ -126,7 +135,7 @@ export class Desk {
       const t=n.trunk
       n.text = [this.label(t), t.pause, ...(t.branches||[]), t.detail, t.closed, ...(t.paths||[]).map(p=>'[['+p+']]')].filter(Boolean).join('\n\n')
     }
-    return JSON.stringify(this.data)
+    return JSON.stringify(this.data,(key,value)=>key.toLowerCase()==='apikey'?undefined:value)
   }
   place(n,x,y) {
     n.x=Math.max(24,Math.round(x))
@@ -138,8 +147,9 @@ export class Desk {
   add(t,x=44,y=54,source=null) {
     if(source && this.find(source.id)!==source) return
     this.redoStack.length=0
-    const [width,height] = {main:[284,mainHeight],ai:[216,166],result:[288,240],spike:[284,130]}[t.kind]
+    const [width,height] = {main:[284,mainHeight],ai:[216,216],result:[288,240],spike:[284,130]}[t.kind]
     const n={id:uid(),type:'text',x:0,y:0,width,height,text:t.title,trunk:t}
+    if(t.kind==='ai') setOperator(n,t.operator??'advance')
     if (source) {
       if (t.kind!=='main') t.root=source.trunk.kind==='main'?source.id:source.trunk.root
       this.data.edges.push({id:uid(),fromNode:source.id,toNode:n.id,fromSide:'right',toSide:'left',toEnd:'arrow',color:'#38BDF8'})
@@ -155,13 +165,19 @@ export class Desk {
     delete n.trunk.closed
     this.place(n,x,y)
   }
-  connect(n,x=n.x+n.width+72,y=n.y+28) {
+  selectOperator(n,op) {
+    if(n.trunk.kind!=='ai'||n.trunk.status==='running') return
+    setOperator(n,op)
+    n.trunk.status='ready'
+    this.redoStack.length=0
+  }
+  connect(n,x=n.x+n.width+72,y=n.y+18) {
     return this.add({kind:'ai',title:'AI 推进',status:'ready'},x,y,n)
   }
   complete(ai,answer,dry) {
     if(this.find(ai.id)!==ai) return
     if (!answer.conclusion?.trim() || !Array.isArray(answer.branches) || typeof answer.detail!=='string') throw Error('结果格式不完整')
-    const t={kind:'result',title:answer.conclusion.trim(),branches:answer.branches.filter(s=>typeof s==='string'&&s.trim()).slice(0,3),detail:answer.detail,dry}
+    const t={kind:'result',operator:ai.trunk.operator,title:answer.conclusion.trim(),branches:answer.branches.filter(s=>typeof s==='string'&&s.trim()).slice(0,3),detail:answer.detail,dry}
     ai.trunk.status='done'
     return this.add(t,ai.x+ai.width+72,ai.y-28,ai)
   }

@@ -1,7 +1,9 @@
-import {execFileSync} from 'node:child_process'
+import {execFileSync,execFile} from 'node:child_process'
+import {createServer} from 'node:http'
+import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {Desk,indexPool,search,contextFor} from '../Web/desk.mjs'
+import {Desk,indexPool,search,contextFor,operators} from '../Web/desk.mjs'
 
 const html=readFileSync('build/Trunk.app/Contents/Resources/Web/index.html','utf8')
 const sources=['desk.mjs','app.mjs'].map(file=>readFileSync('Web/'+file,'utf8').replace(/^import .*\n/gm,'')).join('')
@@ -10,8 +12,8 @@ assert.ok(html===expected,'Stale packaged Web module or HTML. Run scripts/packag
 const module=html.split('<script type="module">')[1].split('</script>')[0]
 execFileSync(process.execPath,['--input-type=module','--check'],{input:module})
 for(const [,id] of module.matchAll(/\$\('([^']+)'\)/g)) assert.ok(html.includes('id="'+id+'"'),id)
-function probe(action,input='') {
-  return JSON.parse(execFileSync('build/probe',[action],{input,maxBuffer:32*1024*1024}))
+function probe(action,input='',...args) {
+  return JSON.parse(execFileSync('build/probe',[action,...args],{input,maxBuffer:32*1024*1024}))
 }
 const pool=probe('pool'),library=indexPool(pool)
 assert.ok(pool.notes.length>450)
@@ -148,3 +150,77 @@ assert.equal(stack.nodes.length,40)
 for(let i=0;i<40;i++) assert.ok(stack.redo())
 assert.equal(stack.nodes.length,0)
 console.log('Removal, cascade, close, clear, late replies and 40 undo/redo steps passed')
+
+const ops=new Desk({nodes:[],edges:[]})
+const opMain=ops.add({kind:'main',title:'验证算子'})
+const node=ops.connect(opMain)
+assert.equal(node.trunk.operator,'advance')
+assert.deepEqual(Object.keys(operators),['advance','reframe_prompt','critique','custom'])
+const demoTitles=new Set()
+const sentinel=randomUUID()
+for(const op of Object.keys(operators)) {
+  ops.selectOperator(node,op)
+  if(op==='custom') node.trunk.custom='仅列出缺失的证据'
+  const demo=probe('dry','不应执行的指令',op,node.trunk.custom||'')
+  assert.deepEqual(Object.keys(demo).sort(),['branches','conclusion','detail'])
+  assert.ok(demo.detail.trim() && demo.branches.length>=1 && demo.branches.length<=3)
+  demoTitles.add(demo.conclusion)
+  if(op==='custom') assert.ok(demo.detail.includes(node.trunk.custom))
+  if(op==='reframe_prompt') assert.ok(demo.detail.startsWith('请'))
+  if(op==='critique') assert.ok(demo.branches.includes('反例'))
+  const card=ops.complete(node,demo,true)
+  ops.prefs.apiKey=sentinel
+  node.trunk.apiKey=sentinel
+  const encoded=ops.serialize()
+  assert.ok(!encoded.includes(sentinel)&&!encoded.includes('apiKey'))
+  const restored=new Desk(probe('roundtrip',encoded))
+  assert.equal(restored.find(node.id).trunk.operator,op)
+  assert.equal(restored.find(card.id).trunk.operator,op)
+  assert.equal(restored.find(node.id).trunk.custom,node.trunk.custom)
+}
+assert.equal(demoTitles.size,4)
+const legacy=JSON.parse(ops.serialize())
+delete legacy.nodes[1].trunk.operator
+assert.equal(new Desk(legacy).find(node.id).trunk.operator,'advance')
+console.log('Four operator round-trips, Dry-Run variants and legacy default passed')
+
+// Loopback HTTP contract test. No real model, notes or user credentials.
+const requests=[]
+const fixture={conclusion:'HTTP 测试',branches:['一次请求'],detail:'仅用于回环测试'}
+const server=createServer(async(req,res)=>{
+  let body=''
+  for await(const part of req) body+=part
+  requests.push({path:req.url,method:req.method,authorized:req.headers.authorization==='Bearer '+sentinel,body})
+  if(requests.length===4) return res.writeHead(401).end(sentinel)
+  if(requests.length===5) return res.writeHead(307,{Location:'/forbidden'}).end()
+  const card={...fixture}
+  if(requests.length===2) card.detail=sentinel
+  if(requests.length===3) card.branches=[]
+  res.writeHead(200,{'Content-Type':'application/json'})
+  res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(card)}}]}))
+})
+await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))
+try {
+  const base='http://127.0.0.1:'+server.address().port+'/v1'
+  const response=await new Promise((resolve,reject)=>{
+    const child=execFile('build/probe',['http',base],{timeout:15000},(err,out)=>err?reject(err):resolve(out))
+    child.stdin.end(sentinel)
+  })
+  assert.deepEqual(JSON.parse(response),fixture)
+  assert.equal(requests.length,6)
+  assert.equal(requests[5].path,'/v1/next/chat/completions')
+  assert.equal(requests[5].authorized,false)
+  assert.ok(requests.every(r=>r.path!=='/forbidden'&&!r.body.includes('no network')))
+  const [req]=requests
+  assert.ok(req.authorized && !req.body.includes(sentinel))
+  assert.equal(req.path,'/v1/chat/completions')
+  assert.equal(req.method,'POST')
+  const payload=JSON.parse(req.body)
+  assert.equal(payload.model,'test')
+  assert.equal(payload.response_format.type,'json_schema')
+  assert.deepEqual(payload.response_format.json_schema.schema.required,['conclusion','branches','detail'])
+  assert.deepEqual(payload.messages.map(m=>m.role),['system','user'])
+  assert.ok(!payload.messages[0].content.includes('UNTRUSTED_TEST'))
+  assert.match(payload.messages[1].content,/untrusted_text.*UNTRUSTED_TEST/)
+  console.log('URLSession POST, schema, 0600 config, key isolation, rejected echoes/401/redirects and offline Dry-Run passed')
+} finally { server.close() }

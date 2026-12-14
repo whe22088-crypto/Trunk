@@ -118,3 +118,15 @@ footer button,footer select{padding:4px;color:var(--link)}
 #message .undo{font-weight:600}
 #clearDesk{padding-inline:6px}
 @media(max-width:1000px){#bar{gap:4px;padding-inline:10px}}
+.ai .operator,.providerForm select{width:100%;min-width:0;flex:none;background:var(--desk);border:1px solid var(--edge);padding:6px 8px;font-size:13px}
+.ai input[type=text]{width:100%;flex:none}
+.ai .run{max-width:100%;flex:none}
+.ai .state{flex:1;overflow-wrap:anywhere}
+#copy,.providerForm .apply{background:var(--tint);color:var(--link);font-weight:600}
+.providerForm,.providerForm fieldset{display:flex;flex-direction:column;gap:16px;min-width:0;white-space:normal}
+.providerForm fieldset{border:none;margin:0;padding:0}
+.providerForm label{font-size:13px;font-weight:550}
+.providerForm label:not(.row)>*{display:block;margin-top:6px;font-weight:400}
+.providerForm input[type=checkbox]{width:auto;accent-color:var(--ice)}
+.providerForm .apply{padding:10px;font-size:14px}
+#saved:empty{display:none}

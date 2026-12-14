@@ -1,10 +1,12 @@
-import {Desk, indexPool, search, contextFor} from './desk.mjs'
+import {Desk, indexPool, search, contextFor, operators} from './desk.mjs'
 
 const $ = id => document.getElementById(id)
 const view=$('viewport'), world=$('world')
 const bridge=(action,params={})=>window.webkit.messageHandlers.trunk.postMessage({action,...params})
 let desk, prefs, pool, library=new Map(), gesture, dragItem, toastTimer, scrollTimer, saveID=0
 let selected=null
+let provider=null
+const channelName=()=>provider?.channel==='compatible'?provider.model:'本机 Codex'
 const byId=id=>desk.find(id)
 const point=e=>({x:e.clientX-world.getBoundingClientRect().left,y:e.clientY-world.getBoundingClientRect().top})
 const system=matchMedia('(prefers-color-scheme: dark)')
@@ -152,6 +154,8 @@ function results() {
   list.scrollTop=0
 }
 function openDrawer(title) {
+  $('copy').hidden=true
+  $('copy').onclick=null
   $('heading').textContent=title
   $('drawer').hidden=false
   $('detail').replaceChildren()
@@ -160,7 +164,13 @@ function openDrawer(title) {
 }
 function inspect(n,branch) {
   const t=n.trunk
-  const area=openDrawer(t.kind==='result'?'推进详情':'来源检视')
+  const area=openDrawer(t.kind==='result'?operators[t.operator]||'推进详情':'来源检视')
+  const full=t.detail || (t.paths||[]).map(p=>library.get(p)?.raw).filter(Boolean).join('\n\n') || desk.label(t)
+  $('copy').hidden=false
+  $('copy').onclick=async()=>{
+    try { notify(await bridge('copy',{text:full})?'已复制全文':'复制失败') }
+    catch { notify('复制失败') }
+  }
   area.append(el('h3','',desk.label(t)))
   if(branch) {
     area.append(el('p','',branch),button('从这里展开主干 ↗',()=>{
@@ -267,7 +277,7 @@ async function run(n) {
     t.started=Date.now()
     t.dry=dry
     commit()
-    const output=await bridge('run',{input,dry})
+    const output=await bridge('run',{input,dry,operator:t.operator,custom:t.operator==='custom'?t.custom||'':''})
     if(byId(n.id)!==n) return
     const result=desk.complete(n,JSON.parse(output),dry)
     const editing=document.activeElement?.matches('input') || gesture
@@ -281,6 +291,23 @@ async function run(n) {
 }
 function aiCard(a,n,head) {
   const t=n.trunk,busy=t.status==='running'
+  const op=el('select','operator')
+  op.setAttribute('aria-label','提示词算子')
+  for(const [key,label] of Object.entries(operators)) op.add(new Option(label,key))
+  op.value=t.operator
+  op.disabled=busy
+  op.onchange=()=>{desk.selectOperator(n,op.value);commit(n)}
+  a.append(op)
+  if(t.operator==='custom') {
+    const custom=el('input')
+    custom.type='text'
+    custom.maxLength=2000
+    custom.value=t.custom||''
+    custom.placeholder='输入自定义指令…'
+    custom.disabled=busy
+    custom.oninput=()=>{t.custom=custom.value;desk.redoStack.length=0;save()}
+    a.append(custom)
+  }
   const field=el('label')
   const toggle=el('input')
   toggle.type='checkbox'
@@ -288,11 +315,11 @@ function aiCard(a,n,head) {
   toggle.disabled=busy
   toggle.onchange=()=>{prefs.dry=toggle.checked;commit()}
   field.append(toggle,'Dry-Run')
-  field.title='全局开关 · 关闭后将所连卡片资料发送给 Codex 并消耗额度'
+  field.title='全局开关 · 关闭后将所连卡片资料发送至 '+channelName()+'，可能消耗额度'
   const state=el('div','state',busy?'正在推进…':t.status==='ready'?'已连接主干':t.status==='done'?'已生成结果':t.status)
   if(busy) a.classList.add('running')
-  const start=button(busy?'运行中…':prefs.dry?'▷  运行演练':'▷  调用 Codex · 计费',()=>run(n),'run')
-  start.disabled=busy
+  const start=button(busy?'运行中…':prefs.dry?'▷  运行演练':'▷  '+channelName(),()=>run(n),'run cut',field.title)
+  start.disabled=busy||(!prefs.dry&&!provider)
   a.append(field,state,start)
 }
 function resultCard(a,n,head) {
@@ -350,7 +377,76 @@ function render() {
   renderSpikes()
 }
 
+function providerDrawer() {
+  const area=openDrawer('AI 通道')
+  const form=el('form','providerForm')
+  area.append(form)
+  const status=provider.channel==='codex'
+    ? '本机 Codex · '+(provider.installed?'已检测到 CLI':'未找到 CLI')
+    : provider.model+' · '+(provider.hasKey?'已保存密钥':'未设置密钥')+' · 未测试连接'
+  form.append(el('small','', '当前：'+status))
+  function field(container,label,control) {
+    const wrap=el('label','',label)
+    wrap.append(control)
+    container.append(wrap)
+    return control
+  }
+  const channel=field(form,'模型服务',el('select'))
+  channel.add(new Option('本机 Codex（默认）','codex'))
+  channel.add(new Option('Ollama 或 OpenAI 兼容 API','compatible'))
+  channel.value=provider.channel
+  const settings=el('fieldset')
+  form.append(settings)
+  const base=field(settings,'Base URL',el('input'))
+  base.value=provider.baseURL
+  base.placeholder='http://127.0.0.1:11434/v1'
+  base.type='url'
+  const model=field(settings,'Model',el('input'))
+  model.value=provider.model
+  model.placeholder='模型名称，如 qwen3:8b'
+  base.required=model.required=true
+  const key=field(settings,'API Key（可选）',el('input'))
+  key.type='password'
+  key.autocomplete='new-password'
+  const clear=el('input')
+  clear.type='checkbox'
+  const wipe=el('label','row')
+  wipe.append(clear,'清除已保存密钥')
+  settings.append(wipe,el('small','','远程服务使用 HTTPS。更换地址后请重新填写密钥。密钥仅存于本机 provider.json。'))
+  function update() {
+    settings.hidden=settings.disabled=channel.value==='codex'
+    const keep=provider.hasKey && base.value.trim()===provider.baseURL
+    wipe.hidden=!keep
+    if(!keep) clear.checked=false
+    key.disabled=clear.checked
+    key.placeholder=keep?'留空保留现有密钥':'本机 Ollama 通常可留空'
+  }
+  channel.onchange=clear.onchange=update
+  base.oninput=()=>{key.value='';update()}
+  update()
+  const submit=el('button','apply','保存通道')
+  submit.type='submit'
+  form.append(el('small','','关闭 Dry-Run 后，运行节点会把上游资料片段发送至所选服务。保存设置不会发起推理。'),submit)
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    submit.disabled=true
+    try {
+      provider=await bridge('configure',{channel:channel.value,baseURL:base.value,model:model.value,
+        apiKey:settings.disabled?'':key.value,clear:clear.checked})
+      key.value=''
+      if(form.isConnected) $('dismiss').click()
+      render()
+      notify('已保存 · '+channelName())
+    } catch(err) {notify(String(err))}
+    finally {submit.disabled=false}
+  }
+}
+
 function bind() {
+  $('provider').onclick=async()=>{
+    try { provider=await bridge('provider');providerDrawer() }
+    catch(e) { notify(String(e)) }
+  }
   $('clearDesk').onclick=()=>{
     if(!gesture && desk.clearDesk()) afterChange('已清空桌面（原手记未受影响）')
   }
@@ -359,7 +455,11 @@ function bind() {
   $('mode').onclick=()=>{prefs.theme={auto:'light',light:'dark',dark:'auto'}[prefs.theme];appearance();save()}
   system.onchange=appearance
   $('fold').onclick=()=>{prefs.folded=!prefs.folded;appearance();save()}
-  $('dismiss').onclick=()=>{$('drawer').hidden=true}
+  $('dismiss').onclick=()=>{
+    $('drawer').hidden=true
+    $('detail').replaceChildren()
+    $('copy').onclick=null
+  }
   $('history').onclick=()=>{
     const area=openDrawer('已收口')
     for(const n of desk.nodes.filter(n=>n.trunk.closed).reverse()) {
@@ -389,7 +489,7 @@ function bind() {
   window.onkeydown=e=>{
     if(e.isComposing || e.defaultPrevented) return
     if(e.key==='Escape') {
-      $('drawer').hidden=true
+      $('dismiss').click()
       selectCard(null)
       return
     }
@@ -462,7 +562,7 @@ function bind() {
   setInterval(()=>{
     for(const a of document.querySelectorAll('.running')) {
       const t=byId(a.id).trunk
-      a.querySelector('.state').textContent=(t.dry?'演练中':'Codex 推进中')+' · '+Math.floor((Date.now()-t.started)/1000)+' 秒'
+      a.querySelector('.state').textContent=(t.dry?'演练中':'模型运行中')+' · '+Math.floor((Date.now()-t.started)/1000)+' 秒'
     }
   },400)
 }
@@ -471,6 +571,8 @@ async function boot() {
   try {
     desk=new Desk(JSON.parse(await bridge('load')))
     prefs=desk.prefs
+    try { provider=await bridge('provider') }
+    catch(e) { notify(String(e)) }
     bind()
     render()
     if(prefs.viewport) view.scrollTo(...prefs.viewport)

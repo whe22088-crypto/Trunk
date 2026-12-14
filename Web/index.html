@@ -24,6 +24,7 @@
     <button id="saved" title="画布保存状态"></button>
     <button id="clearDesk" hidden title="移出可见卡片，保留枝叶角与已收口记录">清空桌面</button>
     <button id="history" hidden>已收口</button>
+    <button id="provider" title="配置模型服务">AI 通道</button>
     <button id="mode" title="切换外观">跟随系统</button>
   </header>
   <section id="viewport">
@@ -38,7 +39,7 @@
     <div id="pocket"><div id="spikes"></div>
     <form id="capture"><input id="idea" placeholder="记下岔开的念头…" aria-label="枝叶灵感" maxlength="600"><button type="submit">暂存</button></form></div>
   </section>
-  <aside id="drawer" hidden><header><strong id="heading"></strong><span class="space"></span><button id="dismiss">关闭</button></header><div id="detail"></div></aside>
+  <aside id="drawer" hidden><header><strong id="heading"></strong><span class="space"></span><button id="copy" hidden>复制全文</button><button id="dismiss">关闭</button></header><div id="detail"></div></aside>
   <div id="message" role="alert" hidden></div>
 </main>
 <script type="module">

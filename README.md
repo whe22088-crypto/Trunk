@@ -30,8 +30,14 @@ shasum -a 256 -c Trunk-arm64.dmg.sha256
 
 - 只读来源 / Read-only Obsidian vault — `~/Library/Mobile Documents/iCloud~md~obsidian/Documents/手记/`
 - 画布与偏好 / JSON Canvas 1.0 with Trunk metadata — `~/Library/Application Support/Trunk/Desk.canvas`
-- 默认 Dry-Run 在本地生成演练卡，不调用模型。关闭后，运行节点会将所连卡片的资料片段和暂停签交给 ChatGPT 桌面版内置的 Codex CLI，可能消耗额度。
-- Dry-Run is local and free. Live runs require the signed-in Codex CLI bundled with ChatGPT for Mac. They send excerpts from the connected card and its next step to Codex using the default tier and a read-only sandbox.
+- 每个 AI 节点可选择推进下一步、重构我的 Prompt、找反例与盲区或自定义指令。重构后打开详情，点「复制全文」即可复制最终 Prompt。
+- Choose a next step, prompt rewrite, critique or custom instruction per node. Copy the full rewritten prompt from the detail drawer.
+- Dry-Run 免费且离线。关闭后，所连卡片的资料片段、暂停签和指令会发往所选通道，可能消耗额度。默认复用已登录的 ChatGPT 桌面版 Codex CLI（只读、默认档）。
+- Dry-Run is local and free. Live runs send connected excerpts, next steps and instructions to the selected service. The default uses the signed-in Codex CLI in ChatGPT for Mac in read-only mode at the default tier.
+- 在「AI 通道」中填写 Base URL（本机 Ollama 示例为 `http://127.0.0.1:11434/v1`）、已安装的模型名和可选密钥。远程地址要求 HTTPS，服务需支持 [Chat Completions 结构化输出](https://docs.ollama.com/api/openai-compatibility)。
+- Under AI channel, enter a base URL, model and optional key. The service must support `POST /chat/completions` with `response_format.type=json_schema`. Remote endpoints require HTTPS.
+- 可选密钥以明文存于本机独立文件 `~/Library/Application Support/Trunk/provider.json`（权限 `0600`），请勿分享此文件。自定义指令随画布保存，请勿在其中填写密钥。
+- The optional key is stored in plaintext in the owner-only file above. Never share it or enter secrets in custom instructions, which are saved with the canvas.
 
 ## 本机构建 · Build locally
 
